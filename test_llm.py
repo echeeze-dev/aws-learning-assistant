@@ -1,16 +1,17 @@
-from backend.llm import generate_answer
+from backend.llm import stream_answer
 
 
 def main():
     question = "AWSのIAMとは何ですか？"
 
     print("質問:", question)
+    print("回答:", end="", flush=True)
 
-    answer = generate_answer(question)
+    for text in stream_answer(question):
+        print(text, end="", flush=True)
 
-    print("回答:", answer)
+    print()
 
 
 if __name__ == "__main__":
     main()
-
