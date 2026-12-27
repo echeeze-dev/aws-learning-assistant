@@ -1,16 +1,28 @@
-from backend.llm import stream_answer
+from backend.llm import (
+    check_environment,
+    stream_answer,
+    LLMError
+)
 
 
 def main():
-    question = "AWSのIAMとは何ですか？"
 
-    print("質問:", question)
-    print("回答:", end="", flush=True)
+    try:
+        check_environment()
 
-    for text in stream_answer(question):
-        print(text, end="", flush=True)
+        question = "AWSのIAMとは何ですか？"
 
-    print()
+        print("質問:", question)
+        print("回答:", end="", flush=True)
+
+        for text in stream_answer(question):
+            print(text, end="", flush=True)
+
+        print()
+
+    except LLMError as e:
+        print()
+        print("エラー:", e)
 
 
 if __name__ == "__main__":

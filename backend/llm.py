@@ -1,32 +1,127 @@
+import logging
+import shutil
+
 import ollama
+import httpx
+
+
+logger = logging.getLogger(__name__)
+
+MODEL_NAME = "qwen2.5:3b"
+
+
+class LLMError(Exception):
+    """LLM関連のエラー"""
+
+
+class OllamaConnectionError(LLMError):
+    """Ollamaへの接続エラー"""
+
+
+class ModelNotFoundError(LLMError):
+    """モデルが見つからないエラー"""
+
+
+class LLMGenerationError(LLMError):
+    """回答生成エラー"""
+
+
+def check_environment():
+    """
+    Ollamaとモデルの利用可否を確認する。
+    """
+
+    # Ollamaのインストール確認
+    if shutil.which("ollama") is None:
+        raise OllamaConnectionError(
+            "Ollamaが見つかりません。\n"
+            "https://ollama.com/download から"
+            "インストールしてください。"
+        )
+
+    try:
+        models = ollama.list()
+
+    except (ConnectionError, httpx.ConnectError) as e:
+        raise OllamaConnectionError(
+            "Ollamaに接続できません。\n"
+            "Ollamaが起動しているか確認してください。"
+        ) from e
+
+    except Exception as e:
+        logger.exception("Ollama environment check failed")
+
+        raise LLMError(
+            "Ollamaの状態を確認できませんでした。"
+        ) from e
+
+    # インストール済みモデルを取得
+    installed_models = [
+        model.model
+        for model in models.models
+    ]
+
+    if MODEL_NAME not in installed_models:
+        raise ModelNotFoundError(
+            f"AIモデル {MODEL_NAME} がありません。\n"
+            f"次のコマンドを実行してください。\n\n"
+            f"ollama pull {MODEL_NAME}"
+        )
+
+    return True
 
 
 def stream_answer(prompt: str):
     """
-    Qwenの回答をストリーミングで取得する
+    Qwenの回答をストリーミングで返す。
     """
 
-    stream = ollama.chat(
-        model="qwen2.5:3b",
-        messages=[
-            {
-                "role": "user",
-                "content": prompt
-            }
-        ],
-        stream=True
-    )
+    try:
+        stream = ollama.chat(
+            model=MODEL_NAME,
+            messages=[
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ],
+            stream=True
+        )
 
-    for chunk in stream:
-        text = chunk["message"]["content"]
+        for chunk in stream:
+            text = chunk["message"]["content"]
 
-        if text:
-            yield text
+            if text:
+                yield text
+
+    except (ConnectionError, httpx.ConnectError) as e:
+        raise OllamaConnectionError(
+            "Ollamaとの通信が切断されました。"
+        ) from e
+
+    except ollama.ResponseError as e:
+        logger.exception("Ollama response error")
+
+        if e.status_code == 404:
+            raise ModelNotFoundError(
+                f"モデル {MODEL_NAME} が見つかりません。"
+            ) from e
+
+        raise LLMGenerationError(
+            "AIモデルの実行中にエラーが発生しました。"
+        ) from e
+
+    except Exception as e:
+        logger.exception("Unexpected LLM error")
+
+        raise LLMGenerationError(
+            "回答生成中に予期しないエラーが発生しました。"
+        ) from e
 
 
 def generate_answer(prompt: str) -> str:
     """
-    Qwenの回答をまとめて取得する
+    完成した回答を文字列として返す。
     """
 
     return "".join(stream_answer(prompt))
