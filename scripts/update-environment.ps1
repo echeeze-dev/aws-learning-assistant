@@ -23,6 +23,7 @@ function Invoke-CapturedCommand {
 
 # Collect everything before writing either output file.
 $pythonVersion = (Invoke-CapturedCommand -FilePath $python -Arguments @('--version')) -join ' '
+$streamlitVersion = (Invoke-CapturedCommand -FilePath $python -Arguments @('-m', 'streamlit', 'version')) -join ' '
 $packages = @(Invoke-CapturedCommand -FilePath $python -Arguments @('-m', 'pip', 'freeze'))
 if ($packages.Count -eq 0) { throw 'pip freeze returned no packages.' }
 
@@ -62,6 +63,10 @@ $lines = @(
     '',
     "- Version: $pythonVersion",
     '- Virtual environment: `.venv` (not tracked by Git)',
+    '',
+    '## Streamlit',
+    '',
+    "- Version: $streamlitVersion",
     '',
     '## Ollama',
     '',

@@ -49,7 +49,7 @@ AWSのサービスや技術について質問できるAIアシスタントを開
 - [x] Python開発環境構築
 - [x] Ollama導入
 - [x] PythonからQwenを呼び出す
-- [ ] Streamlitチャット画面
+- [x] Streamlitチャット画面
 - [ ] AWS公式ドキュメントのRAG
 - [ ] 会話履歴・長期記憶
 - [ ] Web検索・Tool Calling

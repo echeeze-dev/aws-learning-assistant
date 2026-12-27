@@ -13,6 +13,10 @@
 - Version: Python 3.12.10
 - Virtual environment: `.venv` (not tracked by Git)
 
+## Streamlit
+
+- Version: Streamlit, version 1.69.0
+
 ## Ollama
 
 - Version: ollama version is 0.40.26
@@ -27,5 +31,5 @@ See `requirements.txt`.
 
 ## Generated At
 
-- 2026-12-27 15:41:51 +09:00
+- 2026-12-27 17:17:54 +09:00
 
