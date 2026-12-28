@@ -139,6 +139,10 @@ def split_documents(documents):
                 "content": section,
                 "official_urls": document.get("official_urls", []),
                 "last_verified": document.get("last_verified", ""),
+                "source_type": document.get("source_type", "document"),
+                "source_path": document.get("source_path", ""),
+                "source_url": document.get("source_url", ""),
+                "session_id": document.get("session_id", ""),
             })
 
     return chunks

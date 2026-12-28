@@ -98,6 +98,13 @@ def index_documents(collection, chunks):
             metadatas=[
                 {
                     "source": chunk["source"],
+                    "source_type": chunk.get(
+                        "source_type",
+                        "document",
+                    ),
+                    "source_path": chunk.get("source_path", ""),
+                    "source_url": chunk.get("source_url", ""),
+                    "session_id": chunk.get("session_id", ""),
                     "source_urls": json.dumps(
                         chunk.get("official_urls", []),
                         ensure_ascii=False,
@@ -140,6 +147,10 @@ def search_documents(collection, question, n_results=3):
         documents.append({
             "content": content,
             "source": metadata.get("source", ""),
+            "source_type": metadata.get("source_type", "document"),
+            "source_path": metadata.get("source_path", ""),
+            "source_url": metadata.get("source_url", ""),
+            "session_id": metadata.get("session_id", ""),
             "source_urls": normalize_source_urls(
                 metadata.get("source_urls", [])
             ),

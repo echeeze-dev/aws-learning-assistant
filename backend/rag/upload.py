@@ -55,14 +55,27 @@ def extract_uploaded_document(filename, data):
     return text
 
 
-def build_uploaded_chunks(filename, text):
+def build_uploaded_chunks(
+    filename,
+    text,
+    session_id="",
+    source_type="uploaded",
+    source_path="",
+    source_url="",
+):
     """アップロード資料をRAGチャンクへ分割する"""
 
     safe_filename = Path(filename).name
 
-    return split_documents([{
+    document = {
         "source": safe_filename,
         "content": text,
         "official_urls": [],
         "last_verified": "",
-    }])
+        "source_type": source_type,
+        "source_path": source_path,
+        "source_url": source_url,
+        "session_id": session_id,
+    }
+
+    return split_documents([document])

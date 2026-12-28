@@ -22,10 +22,12 @@ from backend.rag.markdown import (
 )
 from backend.rag.source_document import (
     resolve_source_document,
+    resolve_uploaded_document,
     SourceDocumentError,
 )
 from frontend.app import (
     create_session_callback,
+    rename_session_callback,
     run_navigation,
     show_document_sidebar,
     show_sources,
@@ -48,6 +50,39 @@ class FakeCollection:
 
 
 class SourceUrlTest(unittest.TestCase):
+    def test_rename_session_callback_updates_title(self):
+        store = unittest.mock.Mock()
+        state = {
+            "current_session_id": "session-id",
+            "session_title_session-id": " 変更後の名前  ",
+        }
+
+        with patch("frontend.app.st.session_state", state):
+            rename_session_callback(
+                store,
+                "session_title_session-id",
+            )
+
+        store.update_title.assert_called_once_with(
+            "session-id",
+            "変更後の名前",
+        )
+
+    def test_rename_session_callback_rejects_empty_title(self):
+        store = unittest.mock.Mock()
+        state = {
+            "current_session_id": "session-id",
+            "session_title_session-id": "   ",
+        }
+
+        with patch("frontend.app.st.session_state", state):
+            rename_session_callback(
+                store,
+                "session_title_session-id",
+            )
+
+        store.update_title.assert_not_called()
+
     def test_create_session_callback_updates_widget_before_instantiation(self):
         store = unittest.mock.Mock()
         store.create_session.return_value = "new-session"
@@ -166,6 +201,47 @@ class SourceUrlTest(unittest.TestCase):
             ),
         ])
 
+    @patch("frontend.app.st.page_link")
+    @patch("frontend.app.st.Page")
+    def test_show_sources_adds_session_id_for_uploaded_document(
+        self,
+        page,
+        page_link,
+    ):
+        source_page = object()
+        page.return_value = source_page
+
+        show_sources([{
+            "source": "sample.md",
+            "source_type": "uploaded",
+            "session_id": "session-id",
+            "source_path": "data/uploads/session-id/sample.md",
+            "source_urls": [],
+            "distance": 0.1,
+            "content": "本文",
+        }])
+
+        page_link.assert_has_calls([
+            unittest.mock.call(
+                source_page,
+                label="資料1: sample.md",
+                icon="📄",
+                query_params={
+                    "source": "sample.md",
+                    "session_id": "session-id",
+                },
+            ),
+            unittest.mock.call(
+                source_page,
+                label="学習資料を表示",
+                icon="📄",
+                query_params={
+                    "source": "sample.md",
+                    "session_id": "session-id",
+                },
+            ),
+        ])
+
     @patch("frontend.app.st.navigation")
     @patch("frontend.app.st.Page")
     def test_run_navigation_registers_source_page(
@@ -218,6 +294,34 @@ class SourceUrlTest(unittest.TestCase):
                     Path(directory),
                     "sample.txt",
                 )
+
+    def test_resolve_uploaded_document_uses_session_directory(self):
+        with TemporaryDirectory() as directory:
+                upload_root = Path(directory)
+                session_root = upload_root / "session-id"
+                session_root.mkdir()
+                path = session_root / "sample.md"
+                path.write_text("# テスト", encoding="utf-8")
+
+                resolved = resolve_uploaded_document(
+                    upload_root,
+                    "session-id",
+                    "sample.md",
+                )
+
+        self.assertEqual(resolved, path)
+
+    def test_resolve_uploaded_document_rejects_traversal(self):
+        with TemporaryDirectory() as directory:
+                upload_root = Path(directory)
+                (upload_root / "session-id").mkdir()
+
+                with self.assertRaises(SourceDocumentError):
+                    resolve_uploaded_document(
+                        upload_root,
+                        "session-id",
+                        "../outside.md",
+                    )
 
     def test_load_documents_normalizes_front_matter_urls(self):
         with TemporaryDirectory() as directory:

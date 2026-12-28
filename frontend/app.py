@@ -16,12 +16,14 @@ if str(PROJECT_ROOT) not in sys.path:
 from backend.llm import (
     check_environment,
     stream_answer,
+    get_llm_history_usage,
     LLMError,
 )
 from backend.conversations import ConversationStore
 
 from backend.rag.rag import (
     build_contextual_query,
+    get_rag_history_usage,
     retrieve_context,
     build_rag_prompt,
     RAGError,
@@ -30,6 +32,10 @@ from backend.rag.upload import (
     build_uploaded_chunks,
     extract_uploaded_document,
     UploadError,
+)
+from backend.rag.imports import (
+    fetch_url_document,
+    iter_folder_documents,
 )
 from backend.rag.vector_store import (
     delete_collection,
@@ -73,7 +79,7 @@ def check_streamlit_runtime():
         sys.exit(1)
 
 
-def show_sources(sources):
+def show_sources(sources, session_id=""):
     """回答に使用した検索資料を表示する"""
 
     if not sources:
@@ -86,25 +92,64 @@ def show_sources(sources):
             )
 
             source_page = create_source_page()
-
-            st.page_link(
-                source_page,
-                label=f"資料{index}: {source['source']}",
-                icon="📄",
-                query_params={"source": source["source"]},
+            source_type = source.get("source_type", "document")
+            source_session_id = source.get(
+                "session_id",
+                session_id,
             )
+            query_params = {"source": source["source"]}
+
+            if source_type in ("uploaded", "url"):
+                query_params["session_id"] = source_session_id
+
+            source_path = source.get("source_path", "")
+            source_url = source.get("source_url", "")
+
+            if (
+                source_type == "uploaded"
+                and source_path
+                and Path(source["source"]).suffix.lower() == ".pdf"
+            ):
+                file_path = PROJECT_ROOT / source_path
+
+                if file_path.is_file():
+                    st.download_button(
+                        f"資料{index}: {source['source']}をダウンロード",
+                        data=file_path.read_bytes(),
+                        file_name=source["source"],
+                        mime="application/pdf",
+                    )
+                else:
+                    st.caption(
+                        f"資料{index}: {source['source']} "
+                        "(ファイルが見つかりません)"
+                    )
+            else:
+                st.page_link(
+                    source_page,
+                    label=f"資料{index}: {source['source']}",
+                    icon="📄",
+                    query_params=query_params,
+                )
+
+            if source_url:
+                st.markdown(f"[取得元URL]({source_url})")
 
             for url_index, url in enumerate(source_urls, 1):
                 st.markdown(
                     f"[AWS公式資料{url_index}]({url})"
                 )
 
-            st.page_link(
-                source_page,
-                label="学習資料を表示",
-                icon="📄",
-                query_params={"source": source["source"]},
-            )
+            if not (
+                source_type == "uploaded"
+                and Path(source["source"]).suffix.lower() == ".pdf"
+            ):
+                st.page_link(
+                    source_page,
+                    label="学習資料を表示",
+                    icon="📄",
+                    query_params=query_params,
+                )
 
             last_verified = source.get(
                 "source_last_verified",
@@ -187,6 +232,20 @@ def delete_session_callback(store):
     st.session_state.conversation_selector = initial_session_id
 
 
+def rename_session_callback(store, title_key):
+    """ボタンのコールバックでセッション名を更新する"""
+
+    title = st.session_state[title_key].strip()
+
+    if not title:
+        return
+
+    store.update_title(
+        st.session_state["current_session_id"],
+        title,
+    )
+
+
 def show_session_sidebar(store):
     """会話一覧と新規作成・削除を表示する"""
 
@@ -213,6 +272,18 @@ def show_session_sidebar(store):
         )
         st.rerun()
 
+    title_key = f"session_title_{current_session_id}"
+    st.text_input(
+        "セッション名",
+        value=session_titles[current_session_id],
+        key=title_key,
+    )
+    st.button(
+        "名前を保存",
+        on_click=rename_session_callback,
+        args=(store, title_key),
+    )
+
     st.button(
         "新しいチャット",
         on_click=create_session_callback,
@@ -225,6 +296,40 @@ def show_session_sidebar(store):
         args=(store,),
     )
 
+
+def show_history_usage(messages):
+    """LLMとRAGの記憶上限使用状況を表示する"""
+
+    llm_usage = get_llm_history_usage(messages)
+    rag_usage = get_rag_history_usage(messages)
+
+    st.caption("会話記憶の使用状況")
+    st.caption(
+        "LLM: "
+        f"{llm_usage['message_count']}/{llm_usage['max_messages']}メッセージ、"
+        f"{llm_usage['character_count']}/"
+        f"{llm_usage['max_characters']}文字"
+    )
+    st.progress(
+        min(
+            llm_usage["character_count"]
+            / llm_usage["max_characters"],
+            1.0,
+        )
+    )
+    st.caption(
+        "RAG: "
+        f"{rag_usage['message_count']}/{rag_usage['max_messages']}メッセージ、"
+        f"{rag_usage['character_count']}/"
+        f"{rag_usage['max_characters']}文字"
+    )
+    st.progress(
+        min(
+            rag_usage["character_count"]
+            / rag_usage["max_characters"],
+            1.0,
+        )
+    )
 
 def register_initial_documents(store, session_id):
     """既存のAWS資料を初期セッションへ登録する"""
@@ -240,6 +345,51 @@ def register_initial_documents(store, session_id):
             path,
             content_hash,
         )
+
+
+def register_document(
+    store,
+    session,
+    filename,
+    data,
+    source_type="uploaded",
+    source_url="",
+):
+    """資料を保存し、セッション専用コレクションへ登録する"""
+
+    session_id = session["id"]
+    collection_name = session["collection_name"]
+    text = extract_uploaded_document(filename, data)
+    session_upload_path = UPLOADS_PATH / session_id
+    stored_path = session_upload_path / filename
+    stored_path.parent.mkdir(parents=True, exist_ok=True)
+    stored_path.write_bytes(data)
+    source_path = stored_path.relative_to(PROJECT_ROOT).as_posix()
+
+    chunks = build_uploaded_chunks(
+        filename,
+        text,
+        session_id=session_id,
+        source_type=source_type,
+        source_path=source_path,
+        source_url=source_url,
+    )
+    collection = get_collection(
+        CHROMA_DB_PATH,
+        collection_name,
+    )
+    index_documents(collection, chunks)
+    delete_stale_document_chunks(
+        collection,
+        filename,
+        [chunk["id"] for chunk in chunks],
+    )
+    store.add_document(
+        session_id,
+        filename,
+        stored_path,
+        sha256(data).hexdigest(),
+    )
 
 
 def show_document_sidebar(store, session):
@@ -270,31 +420,11 @@ def show_document_sidebar(store, session):
             continue
 
         try:
-            text = extract_uploaded_document(filename, data)
-            chunks = build_uploaded_chunks(filename, text)
-            collection = get_collection(
-                CHROMA_DB_PATH,
-                collection_name,
-            )
-            index_documents(collection, chunks)
-            delete_stale_document_chunks(
-                collection,
+            register_document(
+                store,
+                session,
                 filename,
-                [chunk["id"] for chunk in chunks],
-            )
-
-            session_upload_path = UPLOADS_PATH / session_id
-            session_upload_path.mkdir(
-                parents=True,
-                exist_ok=True,
-            )
-            stored_path = session_upload_path / filename
-            stored_path.write_bytes(data)
-            store.add_document(
-                session_id,
-                filename,
-                stored_path,
-                content_hash,
+                data,
             )
             processed_uploads.add(upload_key)
             st.success(f"{filename}を登録しました。")
@@ -311,6 +441,58 @@ def show_document_sidebar(store, session):
                 "資料の登録中に予期しないエラーが発生しました。\n"
                 f"原因: {type(e).__name__}: {e}"
             )
+
+    url = st.text_input("インターネットURL")
+
+    if st.button("URLから資料を取り込む") and url:
+        try:
+            filename, data, source_url = fetch_url_document(url)
+            upload_key = (
+                f"{session_id}:{filename}:{sha256(data).hexdigest()}"
+            )
+
+            if upload_key not in processed_uploads:
+                register_document(
+                    store,
+                    session,
+                    filename,
+                    data,
+                    source_type="url",
+                    source_url=source_url,
+                )
+                processed_uploads.add(upload_key)
+                st.success(f"{url}を登録しました。")
+
+        except UploadError as e:
+            st.error(str(e))
+
+    folder = st.text_input("フォルダパス")
+
+    if st.button("フォルダ配下を取り込む") and folder:
+        try:
+            count = 0
+
+            for filename, data in iter_folder_documents(folder):
+                upload_key = (
+                    f"{session_id}:{filename}:{sha256(data).hexdigest()}"
+                )
+
+                if upload_key in processed_uploads:
+                    continue
+
+                register_document(
+                    store,
+                    session,
+                    filename,
+                    data,
+                )
+                processed_uploads.add(upload_key)
+                count += 1
+
+            st.success(f"{count}件の資料を登録しました。")
+
+        except UploadError as e:
+            st.error(str(e))
 
     for document in store.list_documents(session_id):
         st.caption(document["filename"])
@@ -363,6 +545,7 @@ def main():
     current_session = initialize_conversation_state(
         conversation_store
     )
+    current_session_id = st.session_state.current_session_id
     register_initial_documents(
         conversation_store,
         conversation_store.ensure_initial_session(),
@@ -382,6 +565,7 @@ def main():
         )
 
         show_session_sidebar(conversation_store)
+        show_history_usage(st.session_state.messages)
         show_document_sidebar(
             conversation_store,
             current_session,
@@ -411,7 +595,10 @@ def main():
             st.markdown(content)
 
             if message["role"] == "assistant":
-                show_sources(message.get("sources", []))
+                show_sources(
+                    message.get("sources", []),
+                    current_session_id,
+                )
 
     question = st.chat_input(
         "AWSについて質問してください"
@@ -484,7 +671,7 @@ def main():
             answer = sanitize_chat_markdown(answer, sources)
             placeholder.markdown(answer)
 
-            show_sources(sources)
+            show_sources(sources, current_session_id)
 
             st.session_state.messages.append({
                 "role": "assistant",

@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 
 class SourceDocumentError(Exception):
@@ -28,3 +29,31 @@ def resolve_source_document(directory: Path, source: str) -> Path:
         raise SourceDocumentError("指定された資料が見つかりません。")
 
     return candidate
+
+
+def resolve_uploaded_document(
+    directory: Path,
+    session_id: str,
+    source: str,
+) -> Path:
+    """セッション専用アップロード資料を安全に解決する"""
+
+    if not isinstance(session_id, str) or not re.fullmatch(
+        r"[A-Za-z0-9_-]+",
+        session_id,
+    ):
+        raise SourceDocumentError(
+            "セッションIDが不正です。"
+        )
+
+    root = directory.resolve()
+    session_root = (root / session_id).resolve()
+
+    try:
+        session_root.relative_to(root)
+    except ValueError as e:
+        raise SourceDocumentError(
+            "セッション資料ディレクトリを解決できません。"
+        ) from e
+
+    return resolve_source_document(session_root, source)

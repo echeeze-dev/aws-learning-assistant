@@ -1,10 +1,52 @@
 import unittest
 
-from backend.llm import build_llm_messages
-from backend.rag.rag import build_contextual_query
+from backend.llm import (
+    build_llm_messages,
+    get_llm_history_usage,
+)
+from backend.rag.rag import (
+    build_contextual_query,
+    get_rag_history_usage,
+)
 
 
 class ConversationContextTest(unittest.TestCase):
+    def test_history_usage_reports_selected_messages_and_characters(self):
+        history = [
+            {"role": "user", "content": "古い"},
+            {"role": "assistant", "content": "古い回答"},
+            {"role": "user", "content": "新しい"},
+        ]
+
+        llm_usage = get_llm_history_usage(
+            history,
+            max_messages=2,
+            max_characters=100,
+        )
+        rag_usage = get_rag_history_usage(
+            history,
+            max_messages=2,
+            max_characters=100,
+        )
+
+        self.assertEqual(llm_usage["message_count"], 2)
+        self.assertEqual(llm_usage["character_count"], 7)
+        self.assertEqual(rag_usage["message_count"], 2)
+        self.assertEqual(rag_usage["character_count"], 7)
+
+    def test_history_usage_reports_character_truncation(self):
+        usage = get_llm_history_usage(
+            [
+                {"role": "user", "content": "1234567890"},
+                {"role": "assistant", "content": "abcdefghij"},
+            ],
+            max_messages=2,
+            max_characters=12,
+        )
+
+        self.assertEqual(usage["message_count"], 2)
+        self.assertEqual(usage["character_count"], 12)
+
     def test_llm_messages_include_bounded_history_and_current_question(self):
         messages = build_llm_messages(
             "それとSageMaker AIの違いは？",

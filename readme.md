@@ -19,10 +19,15 @@ AWSのサービスや技術について質問できるAIアシスタントを開
 - PythonからのLLM呼び出しとストリーミング出力
 - StreamlitによるチャットUIと、SQLiteへ保存した会話履歴の再表示
 - セッション一覧、新規チャット、会話削除
+- セッション名の手動変更
 - 過去のuser/assistantメッセージをLLMへ渡す会話文脈連携
 - RAG検索用質問への直近会話文脈の付加
+- 会話記憶上限と現在の使用量をサイドバーへ常時表示
 - セッションごとのChromaDBコレクション分離
 - Markdown/PDF資料のアップロード、テキスト抽出、セッション内RAG登録
+- アップロードしたMarkdown資料のセッション別参照リンク
+- インターネットURLからHTML/テキスト/PDFを取り込み、RAG登録
+- ローカルフォルダ配下のMarkdown/PDFを再帰的に取り込み
 - Ollama接続エラー・モデル未導入などの基本的な例外処理
 - AWS学習ドキュメントの階層的な整理（AWS概要、Bedrockなど）
 - Markdownドキュメントの読み込み・見出し単位の分割
@@ -93,6 +98,11 @@ python scripts/search_documents.py
 新しいチャットを作成すると、セッション専用のChromaDBコレクションが
 割り当てられます。サイドバーからMarkdownまたはPDFをアップロードすると、
 そのセッションだけを検索対象としてRAG回答できます。
+
+サイドバーでは、インターネットURLの指定とローカルフォルダパスの指定でも
+資料を取り込めます。URLはHTML・テキスト・PDF、フォルダは配下の
+Markdown/PDFを対象にします。取得した資料はセッション専用の保存先へ
+登録されます。
 
 アップロード資料は `data/uploads/<session_id>/` に保存されます。
 `data/conversations.sqlite3`、`data/chroma/`、`data/uploads/` は

@@ -18,11 +18,13 @@ from backend.rag.documents import (
 from backend.rag.markdown import sanitize_chat_markdown
 from backend.rag.source_document import (
     resolve_source_document,
+    resolve_uploaded_document,
     SourceDocumentError,
 )
 
 
 DOCUMENTS_DIRECTORY = PROJECT_ROOT / "data" / "documents"
+UPLOADS_DIRECTORY = PROJECT_ROOT / "data" / "uploads"
 
 
 def main():
@@ -33,12 +35,20 @@ def main():
     )
 
     source = st.query_params.get("source", "")
+    session_id = st.query_params.get("session_id", "")
 
     try:
-        source_path = resolve_source_document(
-            DOCUMENTS_DIRECTORY,
-            source,
-        )
+        if session_id:
+            source_path = resolve_uploaded_document(
+                UPLOADS_DIRECTORY,
+                session_id,
+                source,
+            )
+        else:
+            source_path = resolve_source_document(
+                DOCUMENTS_DIRECTORY,
+                source,
+            )
     except SourceDocumentError as e:
         st.error(str(e))
         st.stop()

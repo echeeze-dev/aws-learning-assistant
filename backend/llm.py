@@ -4,6 +4,11 @@ import shutil
 import ollama
 import httpx
 
+from backend.history import (
+    get_history_usage,
+    select_history,
+)
+
 
 logger = logging.getLogger(__name__)
 
@@ -81,43 +86,31 @@ def build_llm_messages(
 ):
     """履歴上限を適用したOllama用メッセージを作成する"""
 
-    messages = []
-    used_characters = 0
-
-    for message in reversed(history or []):
-        role = message.get("role")
-        content = message.get("content")
-
-        if role not in ("user", "assistant") or not isinstance(content, str):
-            continue
-
-        if not content:
-            continue
-
-        if len(messages) >= max_messages:
-            break
-
-        if used_characters + len(content) > max_characters:
-            remaining = max_characters - used_characters
-
-            if remaining <= 0:
-                break
-
-            content = content[-remaining:]
-
-        messages.append({
-            "role": role,
-            "content": content,
-        })
-        used_characters += len(content)
-
-    messages.reverse()
+    messages, _ = select_history(
+        history,
+        max_messages,
+        max_characters,
+    )
     messages.append({
         "role": "user",
         "content": prompt,
     })
 
     return messages
+
+
+def get_llm_history_usage(
+    history,
+    max_messages=MAX_HISTORY_MESSAGES,
+    max_characters=MAX_HISTORY_CHARACTERS,
+):
+    """LLM履歴の上限使用状況を返す"""
+
+    return get_history_usage(
+        history,
+        max_messages,
+        max_characters,
+    )
 
 
 def stream_answer(
