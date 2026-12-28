@@ -88,7 +88,7 @@ python scripts/search_documents.py
 - [x] 基本的な例外処理
 - [x] AWS学習ドキュメントの階層化
 - [x] EmbeddingGemma + ChromaDBによる文書検索
-- [ ] 検索結果を使ったRAG回答・参照元表示
+- [x] 検索結果を使ったRAG回答・参照元表示
 - [ ] 会話履歴の永続保存・長期記憶
 - [ ] Web検索・Tool Calling
 - [ ] AWS移行

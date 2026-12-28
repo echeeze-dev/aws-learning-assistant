@@ -3,11 +3,9 @@ import sys
 from pathlib import Path
 
 import streamlit as st
-
 from streamlit.runtime.scriptrunner import get_script_run_ctx
 
 
-# プロジェクトルートをPythonの検索パスに追加
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 if str(PROJECT_ROOT) not in sys.path:
@@ -17,7 +15,13 @@ if str(PROJECT_ROOT) not in sys.path:
 from backend.llm import (
     check_environment,
     stream_answer,
-    LLMError
+    LLMError,
+)
+
+from backend.rag.rag import (
+    retrieve_context,
+    build_rag_prompt,
+    RAGError,
 )
 
 
@@ -25,53 +29,69 @@ logger = logging.getLogger(__name__)
 
 
 def check_streamlit_runtime():
-    """
-    Streamlitの実行コンテキストを確認する。
-    """
-
     ctx = get_script_run_ctx(suppress_warning=True)
 
     if ctx is None:
         print(
-            "\nERROR: Streamlitサーバー上で実行されていません。\n"
+            "ERROR: Streamlitサーバー上で実行されていません。\n"
             "次のコマンドで起動してください。\n\n"
-            "python -m streamlit run frontend/app.py\n"
+            "python -m streamlit run frontend/app.py"
         )
-
         sys.exit(1)
 
 
-def main():
+def show_sources(sources):
+    """回答に使用した検索資料を表示する"""
 
-    # Streamlit実行環境の確認
+    if not sources:
+        return
+
+    with st.expander("📚 参照した学習資料"):
+        for index, source in enumerate(sources, 1):
+            st.markdown(
+                f"**資料{index}: {source['source']}**"
+            )
+            st.caption(
+                f"検索距離: {source['distance']:.4f}"
+            )
+            st.text(source["content"])
+
+
+def main():
     check_streamlit_runtime()
 
     st.set_page_config(
         page_title="AWS Learning Assistant",
         page_icon="🤖",
-        layout="centered"
+        layout="centered",
     )
 
     st.title("🤖 AWS Learning Assistant")
+    st.caption("Ollama + Qwen + ChromaDB")
 
-    st.caption("Ollama + Qwen ローカルAI")
-
-    # 会話履歴
     if "messages" not in st.session_state:
         st.session_state.messages = []
 
-    # サイドバー
     with st.sidebar:
-
         st.header("設定")
+
+        use_rag = st.toggle(
+            "RAG検索を使用する",
+            value=True,
+        )
+
+        st.caption(
+            "ON：学習資料を検索して回答\n"
+            "OFF：通常のQwenチャット"
+        )
 
         if st.button("新しいチャット"):
             st.session_state.messages = []
             st.rerun()
 
-        recheck_requested = st.button("環境を再確認")
+        if st.button("環境を再確認"):
+            st.rerun()
 
-    # Ollama環境確認
     try:
         check_environment()
 
@@ -79,16 +99,14 @@ def main():
         st.error(str(e))
         st.stop()
 
-    if recheck_requested:
-        st.success("環境 OK（Ollama・AIモデル利用可能）")
-
-    # 会話履歴表示
+    # 過去のメッセージ
     for message in st.session_state.messages:
-
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
-    # 質問入力
+            if message["role"] == "assistant":
+                show_sources(message.get("sources", []))
+
     question = st.chat_input(
         "AWSについて質問してください"
     )
@@ -98,51 +116,63 @@ def main():
 
     st.session_state.messages.append({
         "role": "user",
-        "content": question
+        "content": question,
     })
 
     with st.chat_message("user"):
         st.markdown(question)
 
-    # AI回答
     with st.chat_message("assistant"):
-
+        answer = ""
+        sources = []
         placeholder = st.empty()
 
-        answer = ""
-
         try:
+            prompt = question
+
+            if use_rag:
+                with st.spinner("学習資料を検索しています..."):
+                    sources = retrieve_context(question)
+
+                prompt = build_rag_prompt(
+                    question,
+                     sources,
+                )
+
             with st.spinner("回答を生成しています..."):
-
-                for text in stream_answer(question):
+                for text in stream_answer(prompt):
                     answer += text
-
-                    placeholder.markdown(
-                        answer + " ▌"
-                    )
+                    placeholder.markdown(answer + " ▌")
 
             placeholder.markdown(answer)
 
-        except LLMError as e:
+            show_sources(sources)
 
-            # 途中まで生成した回答を残す
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": answer,
+                "sources": sources,
+            })
+
+        except (LLMError, RAGError) as e:
             if answer:
                 placeholder.markdown(answer)
 
             st.error(str(e))
-
             logger.warning(
-                "LLM generation failed: %s",
-                type(e).__name__
+                "Chat failed: %s",
+                type(e).__name__,
             )
 
-            return
+        except Exception:
+            if answer:
+                placeholder.markdown(answer)
 
-    # 正常終了した回答のみ履歴に保存
-    st.session_state.messages.append({
-        "role": "assistant",
-        "content": answer
-    })
+            logger.exception("Unexpected chat error")
+
+            st.error(
+                "処理中に予期しないエラーが発生しました。"
+            )
 
 
 if __name__ == "__main__":
