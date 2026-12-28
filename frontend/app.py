@@ -69,8 +69,7 @@ def main():
             st.session_state.messages = []
             st.rerun()
 
-        if st.button("環境を再確認"):
-            st.rerun()
+        recheck_requested = st.button("環境を再確認")
 
     # Ollama環境確認
     try:
@@ -79,6 +78,9 @@ def main():
     except LLMError as e:
         st.error(str(e))
         st.stop()
+
+    if recheck_requested:
+        st.success("環境 OK（Ollama・AIモデル利用可能）")
 
     # 会話履歴表示
     for message in st.session_state.messages:

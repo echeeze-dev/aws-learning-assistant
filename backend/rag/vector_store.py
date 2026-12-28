@@ -1,0 +1,86 @@
+from pathlib import Path
+
+import chromadb
+import ollama
+
+
+EMBEDDING_MODEL = "embeddinggemma"
+COLLECTION_NAME = "aws_documents"
+
+
+def get_collection(db_path: Path):
+    """ChromaDBのコレクションを取得する"""
+
+    client = chromadb.PersistentClient(
+        path=str(db_path)
+    )
+
+    return client.get_or_create_collection(
+        name=COLLECTION_NAME
+    )
+
+
+def create_embeddings(texts):
+    """Ollamaで文章をベクトル化する"""
+
+    response = ollama.embed(
+        model=EMBEDDING_MODEL,
+        input=texts
+    )
+
+    return response["embeddings"]
+
+
+def index_documents(collection, chunks):
+    """文章とベクトルをChromaDBへ登録する"""
+
+    if not chunks:
+        return 0
+
+    batch_size = 8
+
+    for start in range(0, len(chunks), batch_size):
+        batch = chunks[start:start + batch_size]
+
+        texts = [chunk["content"] for chunk in batch]
+        embeddings = create_embeddings(texts)
+
+        collection.upsert(
+            ids=[chunk["id"] for chunk in batch],
+            documents=texts,
+            embeddings=embeddings,
+            metadatas=[
+                {"source": chunk["source"]}
+                for chunk in batch
+            ]
+        )
+
+    return len(chunks)
+
+
+def search_documents(collection, question, n_results=3):
+    """質問に関連する文章を検索する"""
+
+    if collection.count() == 0:
+        return []
+
+    embedding = create_embeddings([question])[0]
+
+    results = collection.query(
+        query_embeddings=[embedding],
+        n_results=min(n_results, collection.count()),
+        include=["documents", "metadatas", "distances"]
+    )
+
+    return [
+        {
+            "content": content,
+            "source": metadata["source"],
+            "distance": distance
+        }
+        for content, metadata, distance in zip(
+            results["documents"][0],
+            results["metadatas"][0],
+            results["distances"][0]
+        )
+    ]

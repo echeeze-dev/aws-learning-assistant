@@ -31,3 +31,6 @@ Thumbs.db
 # IDE local settings
 .vscode/
 .idea/
+
+# ChromaDB
+data/chroma/
