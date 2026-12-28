@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -10,6 +11,8 @@ from backend.rag.documents import (
 )
 from backend.rag.rag import build_rag_prompt
 from backend.rag.vector_store import (
+    delete_stale_document_chunks,
+    get_collection,
     index_documents,
     search_documents,
 )
@@ -22,7 +25,9 @@ from backend.rag.source_document import (
     SourceDocumentError,
 )
 from frontend.app import (
+    create_session_callback,
     run_navigation,
+    show_document_sidebar,
     show_sources,
 )
 
@@ -43,6 +48,78 @@ class FakeCollection:
 
 
 class SourceUrlTest(unittest.TestCase):
+    def test_create_session_callback_updates_widget_before_instantiation(self):
+        store = unittest.mock.Mock()
+        store.create_session.return_value = "new-session"
+
+        with patch(
+            "frontend.app.st.session_state",
+            SimpleNamespace(),
+        ) as state:
+            create_session_callback(store)
+
+        self.assertEqual(
+            state.current_session_id,
+            "new-session",
+        )
+        self.assertEqual(state.messages, [])
+        self.assertEqual(
+            state.conversation_selector,
+            "new-session",
+        )
+
+    @patch("frontend.app.st.file_uploader")
+    @patch("frontend.app.st.subheader")
+    def test_document_uploader_uses_streamlit_argument(
+        self,
+        subheader,
+        file_uploader,
+    ):
+        file_uploader.return_value = None
+        store = unittest.mock.Mock()
+        store.list_documents.return_value = []
+
+        show_document_sidebar(store, {
+            "id": "session-id",
+            "collection_name": "session_collection",
+        })
+
+        file_uploader.assert_called_once_with(
+            "Markdown/PDFをアップロード",
+            type=["md", "pdf"],
+            accept_multiple_files=True,
+        )
+
+    @patch("backend.rag.vector_store.chromadb.PersistentClient")
+    def test_get_collection_uses_session_collection_name(
+        self,
+        persistent_client,
+    ):
+        get_collection(
+            Path("sample"),
+            "session_123",
+        )
+
+        persistent_client.return_value.get_or_create_collection.assert_called_once_with(
+            name="session_123",
+        )
+
+    def test_stale_document_chunks_are_removed(self):
+        collection = unittest.mock.Mock()
+        collection.get.return_value = {
+            "ids": ["sample.md::0", "sample.md::1"],
+        }
+
+        delete_stale_document_chunks(
+            collection,
+            "sample.md",
+            ["sample.md::0"],
+        )
+
+        collection.delete.assert_called_once_with(
+            ids=["sample.md::1"],
+        )
+
     @patch("frontend.app.st.page_link")
     @patch("frontend.app.st.Page")
     def test_show_sources_uses_entrypoint_relative_page_path(

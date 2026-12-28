@@ -86,10 +86,24 @@ python -m pip install -r requirements.txt
 正常にインストールされたか確認します。
 
 ```powershell
-python -c "import streamlit, ollama, chromadb, boto3; print('OK')"
+python -c "import streamlit, ollama, chromadb, boto3, pypdf; print('OK')"
 ```
 
 `OK`と表示されれば成功です。
+
+## 5.1 会話履歴と資料保存
+
+アプリ起動時に `data/conversations.sqlite3` が作成され、
+会話・メッセージ・参照元・セッション資料が保存されます。
+
+新しいチャットごとにセッション専用のChromaDBコレクションが作成されます。
+サイドバーからMarkdownまたはPDFをアップロードすると、
+アップロード資料だけを検索対象としてRAG回答できます。
+
+アップロード資料は `data/uploads/<session_id>/` に保存されます。
+保存データを削除する場合は、アプリを停止してから
+`data/conversations.sqlite3`、`data/chroma/`、`data/uploads/` を
+対象に確認してください。
 
 ## 6. Ollamaのインストール
 

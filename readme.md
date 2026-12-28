@@ -17,7 +17,12 @@ AWSのサービスや技術について質問できるAIアシスタントを開
 
 - Ollama + Qwen 2.5 3BによるローカルLLM実行
 - PythonからのLLM呼び出しとストリーミング出力
-- StreamlitによるチャットUIとセッション内の会話履歴表示
+- StreamlitによるチャットUIと、SQLiteへ保存した会話履歴の再表示
+- セッション一覧、新規チャット、会話削除
+- 過去のuser/assistantメッセージをLLMへ渡す会話文脈連携
+- RAG検索用質問への直近会話文脈の付加
+- セッションごとのChromaDBコレクション分離
+- Markdown/PDF資料のアップロード、テキスト抽出、セッション内RAG登録
 - Ollama接続エラー・モデル未導入などの基本的な例外処理
 - AWS学習ドキュメントの階層的な整理（AWS概要、Bedrockなど）
 - Markdownドキュメントの読み込み・見出し単位の分割
@@ -28,7 +33,7 @@ AWSのサービスや技術について質問できるAIアシスタントを開
 ### 実装予定
 
 - 検索した学習資料をQwenの回答に反映するRAG統合と参照元表示
-- 会話履歴の永続保存
+- 会話履歴のバックアップ・復元
 - 長期記憶
 - Web検索・Tool Calling
 - Amazon Bedrockへの対応
@@ -79,6 +84,20 @@ python scripts/index_documents.py
 python scripts/search_documents.py
 ```
 
+### 会話と資料の保存
+
+会話履歴は `data/conversations.sqlite3` に保存されます。
+既存のAWS学習資料は初期セッションへ登録され、初期セッションは
+`aws_documents` コレクションを利用します。
+
+新しいチャットを作成すると、セッション専用のChromaDBコレクションが
+割り当てられます。サイドバーからMarkdownまたはPDFをアップロードすると、
+そのセッションだけを検索対象としてRAG回答できます。
+
+アップロード資料は `data/uploads/<session_id>/` に保存されます。
+`data/conversations.sqlite3`、`data/chroma/`、`data/uploads/` は
+Git管理対象外として扱います。
+
 ## 開発ロードマップ
 
 - [x] Python開発環境構築
@@ -90,7 +109,8 @@ python scripts/search_documents.py
 - [x] AWS学習ドキュメントの階層化
 - [x] EmbeddingGemma + ChromaDBによる文書検索
 - [x] 検索結果を使ったRAG回答・参照元表示
-- [ ] 会話履歴の永続保存・長期記憶
+- [x] 会話履歴の永続保存・セッション別資料検索
+- [ ] 長期記憶
 - [ ] Web検索・Tool Calling
 - [ ] AWS移行
 - [ ] Windows EXE化

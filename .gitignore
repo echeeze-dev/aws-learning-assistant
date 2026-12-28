@@ -34,3 +34,6 @@ Thumbs.db
 
 # ChromaDB
 data/chroma/
+
+# Uploaded session documents
+data/uploads/

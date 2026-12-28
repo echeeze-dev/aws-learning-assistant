@@ -14,11 +14,68 @@ class RAGError(Exception):
     """RAG処理のエラー"""
 
 
-def retrieve_context(question: str, top_k: int = 3):
+def build_contextual_query(
+    question: str,
+    history=None,
+    max_messages=4,
+    max_characters=2000,
+):
+    """RAG検索用の質問に直近の会話文脈を付加する"""
+
+    context_messages = []
+    used_characters = 0
+
+    for message in reversed(history or []):
+        role = message.get("role")
+        content = message.get("content")
+
+        if role not in ("user", "assistant") or not isinstance(content, str):
+            continue
+
+        if not content:
+            continue
+
+        if len(context_messages) >= max_messages:
+            break
+
+        if used_characters + len(content) > max_characters:
+            remaining = max_characters - used_characters
+
+            if remaining <= 0:
+                break
+
+            content = content[-remaining:]
+
+        context_messages.append(
+            f"{role}: {content}"
+        )
+        used_characters += len(content)
+
+    context_messages.reverse()
+
+    if not context_messages:
+        return question
+
+    return (
+        "会話文脈:\n"
+        + "\n".join(context_messages)
+        + "\n\n現在の質問:\n"
+        + question
+    )
+
+
+def retrieve_context(
+    question: str,
+    top_k: int = 3,
+    collection_name="aws_documents",
+):
     """質問に関連する学習資料を取得する"""
 
     try:
-        collection = get_collection(DB_PATH)
+        collection = get_collection(
+            DB_PATH,
+            collection_name,
+        )
 
         if collection.count() == 0:
             raise RAGError(

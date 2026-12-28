@@ -11,7 +11,10 @@ EMBEDDING_MODEL = "embeddinggemma"
 COLLECTION_NAME = "aws_documents"
 
 
-def get_collection(db_path: Path):
+def get_collection(
+    db_path: Path,
+    collection_name=COLLECTION_NAME,
+):
     """ChromaDBのコレクションを取得する"""
 
     client = chromadb.PersistentClient(
@@ -19,8 +22,48 @@ def get_collection(db_path: Path):
     )
 
     return client.get_or_create_collection(
-        name=COLLECTION_NAME
+        name=collection_name
     )
+
+
+def delete_collection(
+    db_path: Path,
+    collection_name=COLLECTION_NAME,
+):
+    """ChromaDBのコレクションを削除する"""
+
+    client = chromadb.PersistentClient(
+        path=str(db_path)
+    )
+
+    try:
+        client.delete_collection(name=collection_name)
+    except ValueError:
+        return
+
+
+def delete_document_from_collection(collection, source):
+    """資料名に一致するチャンクを削除する"""
+
+    collection.delete(where={"source": source})
+
+
+def delete_stale_document_chunks(
+    collection,
+    source,
+    active_ids,
+):
+    """新しいチャンク以外の旧チャンクを削除する"""
+
+    existing = collection.get(where={"source": source})
+    stale_ids = [
+        chunk_id
+        for chunk_id in existing.get("ids", [])
+        if chunk_id not in active_ids
+    ]
+
+    if stale_ids:
+        collection.delete(ids=stale_ids)
 
 
 def create_embeddings(texts):

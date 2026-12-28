@@ -8,6 +8,8 @@ import httpx
 logger = logging.getLogger(__name__)
 
 MODEL_NAME = "qwen2.5:3b"
+MAX_HISTORY_MESSAGES = 12
+MAX_HISTORY_CHARACTERS = 8000
 
 
 class LLMError(Exception):
@@ -71,7 +73,59 @@ def check_environment():
     return True
 
 
-def stream_answer(prompt: str):
+def build_llm_messages(
+    prompt: str,
+    history=None,
+    max_messages=MAX_HISTORY_MESSAGES,
+    max_characters=MAX_HISTORY_CHARACTERS,
+):
+    """履歴上限を適用したOllama用メッセージを作成する"""
+
+    messages = []
+    used_characters = 0
+
+    for message in reversed(history or []):
+        role = message.get("role")
+        content = message.get("content")
+
+        if role not in ("user", "assistant") or not isinstance(content, str):
+            continue
+
+        if not content:
+            continue
+
+        if len(messages) >= max_messages:
+            break
+
+        if used_characters + len(content) > max_characters:
+            remaining = max_characters - used_characters
+
+            if remaining <= 0:
+                break
+
+            content = content[-remaining:]
+
+        messages.append({
+            "role": role,
+            "content": content,
+        })
+        used_characters += len(content)
+
+    messages.reverse()
+    messages.append({
+        "role": "user",
+        "content": prompt,
+    })
+
+    return messages
+
+
+def stream_answer(
+    prompt: str,
+    history=None,
+    max_messages=MAX_HISTORY_MESSAGES,
+    max_characters=MAX_HISTORY_CHARACTERS,
+):
     """
     Qwenの回答をストリーミングで返す。
     """
@@ -79,12 +133,12 @@ def stream_answer(prompt: str):
     try:
         stream = ollama.chat(
             model=MODEL_NAME,
-            messages=[
-                {
-                    "role": "user",
-                    "content": prompt
-                }
-            ],
+            messages=build_llm_messages(
+                prompt,
+                history,
+                max_messages,
+                max_characters,
+            ),
             stream=True
         )
 

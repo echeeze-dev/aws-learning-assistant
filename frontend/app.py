@@ -1,5 +1,6 @@
 import logging
 import sys
+from hashlib import sha256
 from pathlib import Path
 
 import streamlit as st
@@ -17,11 +18,25 @@ from backend.llm import (
     stream_answer,
     LLMError,
 )
+from backend.conversations import ConversationStore
 
 from backend.rag.rag import (
+    build_contextual_query,
     retrieve_context,
     build_rag_prompt,
     RAGError,
+)
+from backend.rag.upload import (
+    build_uploaded_chunks,
+    extract_uploaded_document,
+    UploadError,
+)
+from backend.rag.vector_store import (
+    delete_collection,
+    delete_document_from_collection,
+    delete_stale_document_chunks,
+    get_collection,
+    index_documents,
 )
 from backend.rag.documents import normalize_source_urls
 from backend.rag.markdown import sanitize_chat_markdown
@@ -30,6 +45,9 @@ from backend.rag.markdown import sanitize_chat_markdown
 logger = logging.getLogger(__name__)
 
 SOURCE_PAGE_PATH = "../pages/source_document.py"
+CONVERSATIONS_DB_PATH = PROJECT_ROOT / "data" / "conversations.sqlite3"
+CHROMA_DB_PATH = PROJECT_ROOT / "data" / "chroma"
+UPLOADS_PATH = PROJECT_ROOT / "data" / "uploads"
 
 
 def create_source_page():
@@ -104,6 +122,229 @@ def show_sources(sources):
             st.text(source["content"])
 
 
+def initialize_conversation_state(store):
+    """永続保存されたセッションを初期化する"""
+
+    store.ensure_initial_session()
+
+    if "current_session_id" not in st.session_state:
+        sessions = store.list_sessions()
+        st.session_state.current_session_id = sessions[0]["id"]
+
+    current_session_id = st.session_state.current_session_id
+
+    if store.get_session(current_session_id) is None:
+        current_session_id = store.ensure_initial_session()
+        st.session_state.current_session_id = current_session_id
+
+    if "messages" not in st.session_state:
+        st.session_state.messages = store.load_messages(
+            current_session_id
+        )
+
+    return store.get_session(current_session_id)
+
+
+def create_session_callback(store):
+    """ボタンのコールバックで新しい会話を選択する"""
+
+    session_id = store.create_session()
+    st.session_state.current_session_id = session_id
+    st.session_state.messages = []
+    st.session_state.conversation_selector = session_id
+
+
+def delete_session_callback(store):
+    """ボタンのコールバックで会話を削除する"""
+
+    session_id = st.session_state.current_session_id
+    session = store.get_session(session_id)
+
+    for document in store.list_documents(session_id):
+        stored_path = Path(document["stored_path"])
+
+        if (
+            stored_path.is_file()
+            and not stored_path.is_relative_to(
+                PROJECT_ROOT / "data" / "documents"
+            )
+        ):
+            stored_path.unlink()
+
+    store.delete_session(session_id)
+
+    if session["collection_name"] != "aws_documents":
+        delete_collection(
+            CHROMA_DB_PATH,
+            session["collection_name"],
+        )
+
+    initial_session_id = store.ensure_initial_session()
+    st.session_state.current_session_id = initial_session_id
+    st.session_state.messages = store.load_messages(
+        initial_session_id
+    )
+    st.session_state.conversation_selector = initial_session_id
+
+
+def show_session_sidebar(store):
+    """会話一覧と新規作成・削除を表示する"""
+
+    sessions = store.list_sessions()
+    session_ids = [session["id"] for session in sessions]
+    session_titles = {
+        session["id"]: session["title"]
+        for session in sessions
+    }
+    current_session_id = st.session_state.current_session_id
+
+    selected_session_id = st.selectbox(
+        "会話",
+        session_ids,
+        index=session_ids.index(current_session_id),
+        format_func=lambda session_id: session_titles[session_id],
+        key="conversation_selector",
+    )
+
+    if selected_session_id != current_session_id:
+        st.session_state.current_session_id = selected_session_id
+        st.session_state.messages = store.load_messages(
+            selected_session_id
+        )
+        st.rerun()
+
+    st.button(
+        "新しいチャット",
+        on_click=create_session_callback,
+        args=(store,),
+    )
+
+    st.button(
+        "この会話を削除",
+        on_click=delete_session_callback,
+        args=(store,),
+    )
+
+
+def register_initial_documents(store, session_id):
+    """既存のAWS資料を初期セッションへ登録する"""
+
+    documents_path = PROJECT_ROOT / "data" / "documents"
+
+    for path in sorted(documents_path.rglob("*.md")):
+        source = path.relative_to(documents_path).as_posix()
+        content_hash = sha256(path.read_bytes()).hexdigest()
+        store.add_document(
+            session_id,
+            source,
+            path,
+            content_hash,
+        )
+
+
+def show_document_sidebar(store, session):
+    """セッション資料のアップロード・一覧・削除を表示する"""
+
+    session_id = session["id"]
+    collection_name = session["collection_name"]
+    st.subheader("資料")
+
+    uploaded_files = st.file_uploader(
+        "Markdown/PDFをアップロード",
+        type=["md", "pdf"],
+        accept_multiple_files=True,
+    )
+
+    processed_uploads = st.session_state.setdefault(
+        "processed_uploads",
+        set(),
+    )
+
+    for uploaded_file in uploaded_files or []:
+        filename = Path(uploaded_file.name).name
+        data = uploaded_file.getvalue()
+        content_hash = sha256(data).hexdigest()
+        upload_key = f"{session_id}:{filename}:{content_hash}"
+
+        if upload_key in processed_uploads:
+            continue
+
+        try:
+            text = extract_uploaded_document(filename, data)
+            chunks = build_uploaded_chunks(filename, text)
+            collection = get_collection(
+                CHROMA_DB_PATH,
+                collection_name,
+            )
+            index_documents(collection, chunks)
+            delete_stale_document_chunks(
+                collection,
+                filename,
+                [chunk["id"] for chunk in chunks],
+            )
+
+            session_upload_path = UPLOADS_PATH / session_id
+            session_upload_path.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
+            stored_path = session_upload_path / filename
+            stored_path.write_bytes(data)
+            store.add_document(
+                session_id,
+                filename,
+                stored_path,
+                content_hash,
+            )
+            processed_uploads.add(upload_key)
+            st.success(f"{filename}を登録しました。")
+
+        except (UploadError, RAGError) as e:
+            st.error(str(e))
+        except Exception as e:
+            logger.exception(
+                "Unexpected upload error: %s: %s",
+                type(e).__name__,
+                str(e),
+            )
+            st.error(
+                "資料の登録中に予期しないエラーが発生しました。\n"
+                f"原因: {type(e).__name__}: {e}"
+            )
+
+    for document in store.list_documents(session_id):
+        st.caption(document["filename"])
+        path = Path(document["stored_path"])
+
+        if path.is_relative_to(
+            PROJECT_ROOT / "data" / "documents"
+        ):
+            st.caption("初期資料")
+            continue
+
+        if st.button(
+            "削除",
+            key=f"delete-document-{document['id']}",
+        ):
+            stored_path = store.delete_document(document["id"])
+            collection = get_collection(
+                CHROMA_DB_PATH,
+                collection_name,
+            )
+            delete_document_from_collection(
+                collection,
+                document["filename"],
+            )
+
+            path = Path(stored_path)
+            if path.is_file() and not path.is_relative_to(
+                PROJECT_ROOT / "data" / "documents"
+            ):
+                path.unlink()
+
+            st.rerun()
+
+
 def main():
     check_streamlit_runtime()
 
@@ -116,8 +357,16 @@ def main():
     st.title("🤖 AWS Learning Assistant")
     st.caption("Ollama + Qwen + ChromaDB")
 
-    if "messages" not in st.session_state:
-        st.session_state.messages = []
+    conversation_store = ConversationStore(
+        CONVERSATIONS_DB_PATH
+    )
+    current_session = initialize_conversation_state(
+        conversation_store
+    )
+    register_initial_documents(
+        conversation_store,
+        conversation_store.ensure_initial_session(),
+    )
 
     with st.sidebar:
         st.header("設定")
@@ -132,9 +381,11 @@ def main():
             "OFF：通常のQwenチャット"
         )
 
-        if st.button("新しいチャット"):
-            st.session_state.messages = []
-            st.rerun()
+        show_session_sidebar(conversation_store)
+        show_document_sidebar(
+            conversation_store,
+            current_session,
+        )
 
         if st.button("環境を再確認"):
             st.rerun()
@@ -169,10 +420,24 @@ def main():
     if not question:
         return
 
+    current_session_id = st.session_state.current_session_id
+
+    if not st.session_state.messages:
+        title = question.strip().replace("\n", " ")[:30]
+        conversation_store.update_title(
+            current_session_id,
+            title or "新しいチャット",
+        )
+
     st.session_state.messages.append({
         "role": "user",
         "content": question,
     })
+    conversation_store.add_message(
+        current_session_id,
+        "user",
+        question,
+    )
 
     with st.chat_message("user"):
         st.markdown(question)
@@ -184,10 +449,20 @@ def main():
 
         try:
             prompt = question
+            history = st.session_state.messages[:-1]
 
             if use_rag:
                 with st.spinner("学習資料を検索しています..."):
-                    sources = retrieve_context(question)
+                    rag_query = build_contextual_query(
+                        question,
+                        history,
+                    )
+                    sources = retrieve_context(
+                        rag_query,
+                        collection_name=current_session[
+                            "collection_name"
+                        ],
+                    )
 
                 prompt = build_rag_prompt(
                     question,
@@ -195,7 +470,10 @@ def main():
                 )
 
             with st.spinner("回答を生成しています..."):
-                for text in stream_answer(prompt):
+                for text in stream_answer(
+                    prompt,
+                    history=history,
+                ):
                     answer += text
                     safe_answer = sanitize_chat_markdown(
                         answer,
@@ -213,6 +491,12 @@ def main():
                 "content": answer,
                 "sources": sources,
             })
+            conversation_store.add_message(
+                current_session_id,
+                "assistant",
+                answer,
+                sources,
+            )
 
         except (LLMError, RAGError) as e:
             if answer:
