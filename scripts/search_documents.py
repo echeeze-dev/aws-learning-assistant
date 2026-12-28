@@ -33,6 +33,8 @@ def main():
     for index, result in enumerate(results, 1):
         print(f"--- 検索結果 {index} ---")
         print("参照元:", result["source"])
+        for url in result["source_urls"]:
+            print("公式URL:", url)
         print("距離:", result["distance"])
         print(result["content"])
         print()

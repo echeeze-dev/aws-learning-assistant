@@ -1,3 +1,10 @@
+---
+official_urls:
+  - https://docs.aws.amazon.com/ja_jp/bedrock/latest/userguide/what-is-bedrock.html
+  - https://docs.aws.amazon.com/ja_jp/bedrock/latest/userguide/key-definitions.html
+last_verified: "2026-12-28"
+---
+
 # Amazon Bedrock概要
 
 **階層:** AWS > AI・機械学習 > Amazon Bedrock  
@@ -28,8 +35,3 @@ Amazon Bedrockは、Amazonおよび外部プロバイダーの基盤モデル（
 ## 次に読む
 
 - [Bedrockの主要機能](features.md)
-
-## 公式資料
-
-- https://docs.aws.amazon.com/ja_jp/bedrock/latest/userguide/what-is-bedrock.html
-- https://docs.aws.amazon.com/ja_jp/bedrock/latest/userguide/key-definitions.html

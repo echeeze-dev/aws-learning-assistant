@@ -1,3 +1,10 @@
+---
+official_urls:
+  - https://docs.aws.amazon.com/ja_jp/whitepapers/latest/aws-overview/introduction.html
+  - https://docs.aws.amazon.com/ja_jp/whitepapers/latest/aws-overview/amazon-web-services-cloud-platform.html
+last_verified: "2026-12-28"
+---
+
 # AWS概要
 
 **階層:** AWS > 概要  
@@ -23,8 +30,3 @@ Amazon Web Services（AWS）は、コンピューティング、ストレージ�
 
 - [AI・機械学習の位置づけ](ai-ml/overview.md)
 - [IAM](security/iam.md)
-
-## 公式資料
-
-- https://docs.aws.amazon.com/ja_jp/whitepapers/latest/aws-overview/introduction.html
-- https://docs.aws.amazon.com/ja_jp/whitepapers/latest/aws-overview/amazon-web-services-cloud-platform.html

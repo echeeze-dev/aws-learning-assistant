@@ -1,7 +1,10 @@
+import json
 from pathlib import Path
 
 import chromadb
 import ollama
+
+from backend.rag.documents import normalize_source_urls
 
 
 EMBEDDING_MODEL = "embeddinggemma"
@@ -50,7 +53,17 @@ def index_documents(collection, chunks):
             documents=texts,
             embeddings=embeddings,
             metadatas=[
-                {"source": chunk["source"]}
+                {
+                    "source": chunk["source"],
+                    "source_urls": json.dumps(
+                        chunk.get("official_urls", []),
+                        ensure_ascii=False,
+                    ),
+                    "source_last_verified": chunk.get(
+                        "last_verified",
+                        "",
+                    ),
+                }
                 for chunk in batch
             ]
         )
@@ -72,15 +85,25 @@ def search_documents(collection, question, n_results=3):
         include=["documents", "metadatas", "distances"]
     )
 
-    return [
-        {
+    documents = []
+
+    for content, metadata, distance in zip(
+        results["documents"][0],
+        results["metadatas"][0],
+        results["distances"][0],
+    ):
+        metadata = metadata or {}
+        last_verified = metadata.get("source_last_verified")
+        documents.append({
             "content": content,
-            "source": metadata["source"],
-            "distance": distance
-        }
-        for content, metadata, distance in zip(
-            results["documents"][0],
-            results["metadatas"][0],
-            results["distances"][0]
-        )
-    ]
+            "source": metadata.get("source", ""),
+            "source_urls": normalize_source_urls(
+                metadata.get("source_urls", [])
+            ),
+            "source_last_verified": (
+                str(last_verified) if last_verified is not None else ""
+            ),
+            "distance": distance,
+        })
+
+    return documents

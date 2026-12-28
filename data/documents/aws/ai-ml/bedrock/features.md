@@ -1,3 +1,10 @@
+---
+official_urls:
+  - https://docs.aws.amazon.com/ja_jp/bedrock/
+  - https://docs.aws.amazon.com/ja_jp/bedrock/latest/userguide/knowledge-base.html
+last_verified: "2026-12-28"
+---
+
 # Amazon Bedrockの主要機能
 
 **階層:** AWS > AI・機械学習 > Amazon Bedrock > 主要機能  
@@ -33,8 +40,3 @@
 ## このプロジェクトとの関係
 
 現在のOllama + Qwen + ChromaDBによるローカルRAGは、Bedrock Knowledge Basesを直接使用するものではありません。検索と回答生成の基本的な考え方を学ぶための実装です。
-
-## 公式資料
-
-- https://docs.aws.amazon.com/ja_jp/bedrock/
-- https://docs.aws.amazon.com/ja_jp/bedrock/latest/userguide/knowledge-base.html

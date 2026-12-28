@@ -1,3 +1,9 @@
+---
+official_urls:
+  - https://docs.aws.amazon.com/ja_jp/sagemaker/latest/dg/whatis.html
+last_verified: "2026-12-28"
+---
+
 # Amazon SageMaker AI概要
 
 **階層:** AWS > AI・機械学習 > Amazon SageMaker AI  
@@ -16,7 +22,3 @@ Amazon SageMaker AIは、機械学習モデルの構築、トレーニング、�
 
 - [AI・機械学習の全体像](../overview.md)
 - [Bedrock](../bedrock/overview.md)
-
-## 公式資料
-
-- https://docs.aws.amazon.com/ja_jp/sagemaker/latest/dg/whatis.html

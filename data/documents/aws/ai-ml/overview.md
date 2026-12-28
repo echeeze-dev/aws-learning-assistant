@@ -1,3 +1,10 @@
+---
+official_urls:
+  - https://docs.aws.amazon.com/ja_jp/bedrock/latest/userguide/what-is-bedrock.html
+  - https://docs.aws.amazon.com/ja_jp/sagemaker/latest/dg/whatis.html
+last_verified: "2026-12-28"
+---
+
 # AWSのAI・機械学習
 
 **階層:** AWS > AI・機械学習  
@@ -25,8 +32,3 @@ AWSのAI・機械学習分野には、生成AIアプリケーションを構築�
 - [Amazon Bedrock概要](bedrock/overview.md)
 - [Amazon SageMaker AI概要](sagemaker-ai/overview.md)
 - [IAM](../security/iam.md)
-
-## 公式資料
-
-- https://docs.aws.amazon.com/ja_jp/bedrock/latest/userguide/what-is-bedrock.html
-- https://docs.aws.amazon.com/ja_jp/sagemaker/latest/dg/whatis.html

@@ -1,3 +1,9 @@
+---
+official_urls:
+  - https://docs.aws.amazon.com/ja_jp/IAM/latest/UserGuide/introduction.html
+last_verified: "2026-12-28"
+---
+
 # AWS IAM概要
 
 **階層:** AWS > セキュリティ > IAM  
@@ -14,7 +20,3 @@ BedrockやSageMaker AIを使用する際も、必要な操作だけを許可す�
 - **認証**: 誰なのかを確認すること。
 - **認可**: どの操作を許可するかを決めること。
 - **IAMロール**: 一時的な認証情報による権限の委任などに使う仕組み。
-
-## 公式資料
-
-- https://docs.aws.amazon.com/ja_jp/IAM/latest/UserGuide/introduction.html

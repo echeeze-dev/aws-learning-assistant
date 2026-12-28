@@ -22,16 +22,23 @@ GitHub CopilotとVS Codeでの継続開発を想定し、実装単位でチェ�
 
 ### 1.1 参照元URLの表示
 
-**現状:** 参照元Markdownファイル名は表示されるが、AWS公式URLは未表示。
+**現状:** Front MatterでAWS公式URLを管理し、RAG検索結果とStreamlit表示へ反映済み。
 
-- [ ] `data/documents/`の資料とAWS公式URLの対応付け方法を決める（例: `sources.json`またはFront Matter）
-- [ ] インデックス作成時にURLをChromaDBメタデータへ保存する
-- [ ] RAG検索結果にURLを含める
-- [ ] Streamlitで参照元URLをクリック可能に表示する
-- [ ] 回答中の資料番号と参照元表示の対応を確認する
-- [ ] URL欠落・不正URLでも画面が壊れないことを確認する
+- [x] `data/documents/`の資料とAWS公式URLの対応付け方法を決める（例: `sources.json`またはFront Matter）
+- [x] インデックス作成時にURLをChromaDBメタデータへ保存する
+- [x] RAG検索結果にURLを含める
+- [x] Streamlitで参照元URLをクリック可能に表示する
+- [x] 回答中の資料番号と参照元表示の対応を確認する
+- [x] URL欠落・不正URLでも画面が壊れないことを確認する
 
 **完了条件:** RAG回答の各参照資料から、対応するAWS公式ページへ移動できる。
+
+**検証（2026-12-28）:** `python -m unittest discover -s tests -v`（16件成功）、`python -m compileall -q backend frontend pages scripts tests`（成功）。
+相対Markdownリンク（`features.md`など）は資料ページの`/source_document?source=...`へ変換し、対応できない場合はリンクを外して表示する。
+チャットの参照資料から、ベースMarkdownを別ページで表示できるリンクを追加済み。
+Streamlitのページリンクは`st.Page`オブジェクトを使用し、予期しない例外の型・メッセージを画面とログへ出力する。
+資料ページを`st.navigation`へ登録し、チャット内の`/source_document?source=...`リンクから直接表示できる。
+「参照した学習資料」内の資料名も資料ページへ遷移するリンクにした。
 
 ### 1.2 RAG検索精度の改善
 
